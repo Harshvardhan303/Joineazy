@@ -18,15 +18,15 @@ const body = z.object({
   dueDate: z.string().datetime({ message: 'Pick a valid due date' }),
   onedriveLink: link,
   audience: z.enum(['all', 'selected']),
-  groupIds: z.array(z.string().uuid()).max(500).default([]),
+  groupIds: z.array(z.string().uuid()).max(500).default([]).transform((ids) => [...new Set(ids.map((x) => x.toLowerCase()))]),
 }).refine((d) => d.audience === 'all' || d.groupIds.length > 0, { message: 'Select at least one group', path: ['groupIds'] });
 
 r.get('/', async (req, res) => {
   if (req.user.role === 'admin') {
     const { rows } = await q(`
       select a.*,
-        case when a.audience='all' then (select count(*) from groups) else (select count(*) from assignment_targets t where t.assignment_id=a.id) end::int as targeted,
-        (select count(*) from submissions s where s.assignment_id=a.id)::int as confirmed,
+        (select count(*) from assignment_audience aa where aa.assignment_id=a.id)::int as targeted,
+        (select count(*) from submissions s join assignment_audience aa using (assignment_id, group_id) where s.assignment_id=a.id)::int as confirmed,
         (select coalesce(json_agg(group_id),'[]') from assignment_targets t where t.assignment_id=a.id) as group_ids
       from assignments a order by a.due_date`);
     return res.json({ assignments: rows });
@@ -38,7 +38,7 @@ r.get('/', async (req, res) => {
     from assignments a
     left join submissions s on s.assignment_id=a.id and s.group_id=$1
     left join users u on u.id=s.confirmed_by
-    where a.audience='all' or exists (select 1 from assignment_targets t where t.assignment_id=a.id and t.group_id=$1)
+    where a.audience='all' or exists (select 1 from assignment_audience aa where aa.assignment_id=a.id and aa.group_id=$1)
     order by a.due_date`, [gid]);
   res.json({ assignments: rows });
 });
@@ -79,7 +79,8 @@ r.put('/:id', requireRole('admin'), async (req, res) => {
   res.json({ id: await tx((c) => save(c, parse(id, req.params.id), d, req.user.id)) });
 });
 r.delete('/:id', requireRole('admin'), async (req, res) => {
-  await q('delete from assignments where id=$1', [parse(id, req.params.id)]);
+  const del = await q('delete from assignments where id=$1', [parse(id, req.params.id)]);
+  if (!del.rowCount) throw new HttpError(404, 'Assignment not found');
   res.status(204).end();
 });
 
@@ -91,8 +92,7 @@ async function context(req) {
   const m = await q('select group_id from group_members where user_id=$1', [req.user.id]);
   if (!m.rows[0]) throw new HttpError(400, 'Join or create a group first');
   const gid = m.rows[0].group_id;
-  const ok = await q(
-    `select 1 from assignments a where a.id=$1 and (a.audience='all' or exists (select 1 from assignment_targets t where t.assignment_id=a.id and t.group_id=$2))`, [aid, gid]);
+  const ok = await q('select 1 from assignment_audience where assignment_id=$1 and group_id=$2', [aid, gid]);
   if (!ok.rowCount) throw new HttpError(404, 'Assignment not found');
   return { aid, gid };
 }
