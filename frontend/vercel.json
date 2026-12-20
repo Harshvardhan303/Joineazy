@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "https://<RENDER_API_HOST>/api/$1" },
+    { "source": "/api/(.*)", "destination": "https://handin-api.onrender.com/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
