@@ -13,6 +13,7 @@ A role-based web app for Joineazy: students form groups and confirm their OneDri
 | **Live app** | [https://joineazy-bay.vercel.app](https://joineazy-bay.vercel.app) |
 | **API health** | [https://handin-api.onrender.com/api/health](https://handin-api.onrender.com/api/health) |
 | **Demo video** | [Watch Handin-DEMO.mp4](https://drive.google.com/file/d/1pXkFecXlTj7Q0HSzYEMWOyAHhUvvIxyQ/view?usp=drive_link) |
+| **Repository** | [https://github.com/Harshvardhan303/Joineazy](https://github.com/Harshvardhan303/Joineazy) |
 
 **Demo credentials**
 
@@ -209,14 +210,16 @@ All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated
 **1. Database on Neon**
 1. Create a free PostgreSQL project on [Neon](https://neon.tech) and copy the pooled connection string (`DATABASE_URL`).
 
-**2. Backend on Render** (`render.yaml` blueprint is included)
+**2. Backend on [Render](https://render.com)** (`render.yaml` blueprint is included)
 1. In Render, choose **New → Blueprint** and select this repo. This creates the `handin-api` web service with `healthCheckPath: /api/health` and all env vars marked `sync: false`.
 2. Fill in `DATABASE_URL` (Neon connection string), `DB_SSL=true`, `JWT_SECRET` (generate via `openssl rand -hex 48`), `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `CORS_ORIGIN` (your Vercel URL).
 3. Verify `https://<RENDER_API_HOST>/api/health` → `{"ok":true}`.
 
-**3. Frontend on Vercel**
+**3. Frontend on [Vercel](https://vercel.com)**
 1. Replace `<RENDER_API_HOST>` in `frontend/vercel.json` with your Render hostname (e.g. `handin-api.onrender.com`) and push. The `/api/(.*)` rewrite proxies API calls same-origin under the strict CSP (`connect-src 'self'`), so no `VITE_API_URL` is required.
 2. In Vercel, **Add New Project** → import this repo → set **Root Directory** to `frontend` (Vite is auto-detected: build `npm run build`, output `dist`) and deploy.
 3. Set `CORS_ORIGIN` on Render to your exact Vercel URL (`https://<your-app>.vercel.app`).
 
 > The free Render backend sleeps after inactivity and may take **~50s** to wake on the first request.
+
+See [SECURITY.md](SECURITY.md) for vulnerability reporting and [LICENSE](LICENSE) (MIT).
