@@ -135,6 +135,16 @@ try {
 
   const bad = await call('POST', '/auth/login', { email: 'nobody@uni.edu', password: 'whatever' });
   ok(bad.d.error === 'Email or password is incorrect', 'generic login error', JSON.stringify(bad));
+
+  // Per-email login limiter: 5 failed attempts allowed, 6th gets generic 429 regardless of email casing.
+  for (let i = 0; i < 5; i++) {
+    const res = await call('POST', '/auth/login', { email: i % 2 ? 'LOCKOUT@uni.edu' : 'lockout@uni.edu', password: 'wrong' });
+    ok(res.s === 401, `login failure ${i + 1}/5 -> 401`, JSON.stringify(res));
+  }
+  const locked = await call('POST', '/auth/login', { email: 'Lockout@Uni.edu', password: 'wrong' });
+  ok(locked.s === 429 && locked.d.error === 'Too many login attempts. Try again later.', '6th failed login for same email -> generic 429', JSON.stringify(locked));
+  const other = await call('POST', '/auth/login', { email: 'other@uni.edu', password: 'wrong' });
+  ok(other.s === 401, 'per-email lockout does not block other emails', JSON.stringify(other));
 } catch (e) {
   fail++; console.error(e);
 } finally {

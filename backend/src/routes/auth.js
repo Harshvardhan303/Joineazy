@@ -7,6 +7,17 @@ import { HttpError, parse, sign, requireAuth } from '../middleware.js';
 
 const r = Router();
 const authLimit = rateLimit({ windowMs: 15 * 60e3, limit: 25, standardHeaders: true, legacyHeaders: false });
+// Second login limiter keyed by lowercased email: slows credential stuffing across rotating IPs.
+const loginEmailLimit = rateLimit({
+  windowMs: 15 * 60e3,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  skip: (req) => typeof req.body?.email !== 'string' || !req.body.email.trim(),
+  keyGenerator: (req) => req.body.email.trim().toLowerCase(),
+  message: { error: 'Too many login attempts. Try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 const DUMMY = bcrypt.hashSync('timing-equalizer', 12);
 const email = z.string().trim().toLowerCase().email('Enter a valid email').max(120);
 
@@ -33,7 +44,7 @@ r.post('/register', authLimit, async (req, res) => {
   }
 });
 
-r.post('/login', authLimit, async (req, res) => {
+r.post('/login', authLimit, loginEmailLimit, async (req, res) => {
   const d = parse(z.object({ email, password: z.string().min(1).max(72) }), req.body);
   const { rows } = await q('select id,name,email,role,student_id,password_hash from users where email=$1', [d.email]);
   // Always run bcrypt so response time doesn't reveal whether an account exists.
