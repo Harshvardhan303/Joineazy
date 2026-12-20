@@ -10,7 +10,7 @@ A role-based web app for Joineazy: students form groups and confirm their OneDri
 |---|---|
 | **Live app** | `https://joineazy-bay.vercel.app` |
 | **API health** | `https://handin-api.onrender.com/api/health` |
-| **Demo video** | `<demo-video-url>` |
+| **Demo video** | [Watch Handin-DEMO.mp4](https://drive.google.com/file/d/1pXkFecXlTj7Q0HSzYEMWOyAHhUvvIxyQ/view?usp=drive_link) |
 
 **Demo credentials** *(throwaway demo accounts — update after seeding/registering on the live deployment)*
 
