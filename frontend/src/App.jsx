@@ -3,16 +3,46 @@ import { api, hasToken, onSessionExpired, setToken } from './api';
 import Auth from './Auth';
 import Student from './Student';
 import Admin from './Admin';
+import { Btn, Panel } from './ui';
+
+function NotFound({ onHome }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6">
+      <Panel className="max-w-md w-full space-y-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-rose">404</p>
+        <h1 className="text-3xl font-bold">Page not found</h1>
+        <p className="text-sm text-moss">The page you opened does not exist in Handin.</p>
+        <Btn onClick={onHome}>Back to Handin</Btn>
+      </Panel>
+    </div>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(!hasToken());
+  const [path, setPath] = useState(() => window.location.pathname);
+
   useEffect(() => {
+    const sync = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', sync);
     onSessionExpired(() => setUser(null)); // any 401 mid-session drops back to sign-in
     if (hasToken()) api('/auth/me').then((d) => setUser(d.user)).catch(() => setToken(null)).finally(() => setReady(true));
+    return () => window.removeEventListener('popstate', sync);
   }, []);
+
+  const isRoot = path === '/' || path === '';
+  useEffect(() => {
+    if (!isRoot) document.title = '404 — Handin';
+    else if (user) document.title = `Handin — ${user.role === 'admin' ? 'Professor workspace' : 'Student workspace'}`;
+    else document.title = 'Handin — Student, Group & Assignment Management';
+  }, [isRoot, user]);
+
+  const goHome = () => { window.history.pushState({}, '', '/'); setPath('/'); };
   const signIn = (d) => { setToken(d.token); setUser(d.user); };
   const signOut = () => { setToken(null); setUser(null); };
+
+  if (!isRoot) return <NotFound onHome={goHome} />;
   if (!ready) return null;
   if (!user) return <Auth onDone={signIn} />;
   return (

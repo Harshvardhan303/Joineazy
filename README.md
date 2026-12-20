@@ -76,7 +76,7 @@ The schema is created on API start. The professor account is seeded from `ADMIN_
 ```bash
 cd backend && npm test
 ```
-The test starts an in-memory Postgres and the real API, then runs 48 end-to-end checks. They cover auth and role guards, group rules, account-enumeration resistance, OneDrive link validation, assignment targeting, the two-step confirmation (forged, cross-user and replayed tokens), analytics after re-targeting, concurrent requests, and deletion behaviour.
+The test starts an in-memory Postgres (or connects to `TEST_DATABASE_URL` in CI) and the real API, then runs 59 end-to-end checks. They cover auth, live DB role checks (deleted users, demoted admins), common-password rejection, per-email login lockouts, group rules, account-enumeration resistance, OneDrive link validation, assignment targeting, the two-step confirmation (forged, cross-user and replayed tokens), analytics after re-targeting, concurrent requests, and deletion behaviour.
 
 ## Architecture
 
@@ -174,15 +174,22 @@ All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated
 | GET | `/api/admin/students` | admin | Student-wise progress |
 | GET | `/api/admin/groups` | admin | Groups (for targeting) |
 
-## Security
-- **Passwords:** bcrypt (cost 12), at least 10 characters. Login runs a dummy hash for unknown emails, so response timing doesn't reveal which accounts exist, and it returns one generic error.
-- **JWT:** HS256 pinned, 2h expiry, issuer checked. The server refuses to start if the secret is shorter than 32 characters. The token is kept in `sessionStorage`, and any 401 signs the user out.
-- **Roles and ownership are checked on the server for every route.** Students only see and confirm assignments aimed at their group, and can only change their own group. That prevents IDOR (reaching other users' records by changing an ID).
-- **Two-step confirmation:** step 1 returns a 2-minute token tied to the user, group and assignment, signed with a separate issuer so it can't be used as a session. Step 2 needs that token.
-- **Privacy:** teammates see names and student IDs, never emails. "Add member" gives the same error whether the person doesn't exist or is already in a group, so it can't be used to discover accounts.
-- **Input:** zod validation on every body and UUID parameter, parameterised SQL only, 10 KB body limit. OneDrive links must be https on OneDrive/SharePoint hosts (look-alike hosts are rejected).
-- **Transport and headers:** helmet, strict CSP (`connect-src 'self'`), `nosniff`, `no-referrer`, and `frame-ancestors 'none'` in both `nginx.conf` and `vercel.json`, rate limits (25 login/register requests and 300 total per 15 min per IP, 30 add-member requests), CORS allowlist, no stack traces in responses. Fonts are self-hosted, and there are no third-party scripts or trackers.
-- **Race conditions:** the database's unique constraints are the real guards, and the API turns their violations into clean 409/404 responses.
+## Security model
+- **Authentication:** Passwords are hashed with `bcryptjs` (cost 12), require 10+ characters, and are checked case-insensitively against a bundled top-1000 common-password list on registration. Session JWTs are HS256-pinned, 2h-expiry, issuer-checked (`handin`), and require a 32+ character `JWT_SECRET`. On every authenticated request, `requireAuth` loads the user's live `id` and `role` from PostgreSQL — deleted accounts are immediately rejected with `401` and demoted admins lose access without waiting for token expiry.
+- **Roles & authorisation:** `requireRole` enforces role boundaries server-side on every route, and professors are seeded strictly from env vars (never self-registered). SQL ownership checks ensure students only read or confirm assignments targeted to their own group and only modify their own group (preventing IDOR).
+- **Two-step confirmation token:** Step 1 (`POST /api/assignments/:id/confirm/start`) returns a 2-minute HS256 token bound to `(user, assignment, group)` with a separate issuer (`handin-confirm`) so it cannot be reused as a session token. Step 2 (`POST /api/assignments/:id/confirm`) requires that exact token; neither step alone records a submission.
+- **Anti-enumeration:** Login runs a timing-equalizer bcrypt hash for unknown emails and always returns one generic error (`Email or password is incorrect`). The per-email lockout returns a generic `429` regardless of whether an email exists. Adding a teammate returns the same `404` whether the student does not exist or is already in a group.
+- **Rate limits:** 300 requests / 15 min per IP across `/api`, 25 requests / 15 min per IP on `/api/auth/login` and `/api/auth/register`, 5 failed login attempts / 15 min keyed by lowercased email (`429`), and 30 requests / 15 min on adding group members.
+- **Input & race safety:** Zod validation on every request body and UUID parameter, parameterised SQL only, 10 KB JSON body cap, and an HTTPS host allowlist for OneDrive/SharePoint links (look-alike domains rejected). Database unique constraints guard concurrent writes, cleanly mapped to `409`/`404`.
+- **Headers:** `helmet` on the API plus strict CSP (`default-src 'self'; connect-src 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Cross-Origin-Opener-Policy: same-origin` in both `frontend/vercel.json` and `frontend/nginx.conf`.
+- **Data minimisation:** Handin never receives or stores student files — only external OneDrive links and submission timestamps. Teammates see names and student IDs only (never peer emails). Fonts are self-hosted with zero third-party scripts, analytics, or trackers.
+- **TLS & encryption at rest:** All traffic is encrypted in transit via HTTPS/TLS (browser ↔ Vercel ↔ Render ↔ Neon with `DB_SSL=true`). Neon encrypts PostgreSQL storage and backups at rest (AES-256).
+- **Why true end-to-end (E2E) encryption does not apply:** Handin is a workflow and analytics tracker, not a private messaging vault. The server must inspect assignment targets, validate OneDrive URLs, enforce group membership, and aggregate completion counts across students and groups. Server-blind E2E encryption would break server-side RBAC, validation, and analytics while offering no extra protection for assignment files (which stay on OneDrive and never pass through Handin).
+
+## Known limitations
+- **Free-tier cold start:** Render's free web service spins down after inactivity, so the first request after idle may take **~50s** to wake up (pre-warm by opening `/api/health` before a demo).
+- **JWT storage tradeoff:** The 2-hour JWT is stored in `sessionStorage` so it clears when the tab closes and avoids cross-site CSRF without extra cookie-domain complexity across hosts. This relies on the strict CSP and zero third-party scripts to prevent XSS; a future hardening step would move the session to an `HttpOnly; Secure; SameSite=Strict` cookie paired with a CSRF token so JavaScript cannot read the token at all.
+- **In-memory rate limiting:** `express-rate-limit` counters live in process memory (sufficient for a single Render instance, but reset on restarts and would need a shared Redis store before scaling horizontally).
 
 ## Key design decisions
 - **One group per student** keeps "who confirms for whom" unambiguous. The database enforces it.
