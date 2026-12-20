@@ -2,11 +2,23 @@
 
 A role-based web app for Joineazy: students form groups and confirm their OneDrive submissions, and professors post assignments and track each group's progress.
 
+## Live demo
+
 | | |
 |---|---|
 | **Live app** | `https://<your-app>.vercel.app` |
-| **API** | `https://<your-api>.onrender.com/api/health` |
-| **Demo video** | `<link>` |
+| **API health** | `https://<your-api>.onrender.com/api/health` |
+| **Demo video** | `<demo-video-url>` |
+
+**Demo credentials** *(throwaway demo accounts — update after seeding/registering on the live deployment)*
+
+| Role | Email | Password |
+|---|---|---|
+| Professor (admin) | `prof.demo@example.edu` | `<demo-prof-password>` |
+| Student 1 | `student1.demo@example.edu` | `<demo-student1-password>` |
+| Student 2 | `student2.demo@example.edu` | `<demo-student2-password>` |
+
+> **Cold start note:** The backend runs on Render's free tier and sleeps after inactivity, so the first request may take **~50s** to wake up. Hit `/api/health` before starting a demo.
 
 ## Overview
 
@@ -167,7 +179,7 @@ All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated
 - **Two-step confirmation:** step 1 returns a 2-minute token tied to the user, group and assignment, signed with a separate issuer so it can't be used as a session. Step 2 needs that token.
 - **Privacy:** teammates see names and student IDs, never emails. "Add member" gives the same error whether the person doesn't exist or is already in a group, so it can't be used to discover accounts.
 - **Input:** zod validation on every body and UUID parameter, parameterised SQL only, 10 KB body limit. OneDrive links must be https on OneDrive/SharePoint hosts (look-alike hosts are rejected).
-- **Transport and headers:** helmet, CSP and nosniff in nginx, rate limits (25 auth requests / 300 total per 15 min per IP, 30 add-member requests), CORS allowlist, no stack traces in responses. Fonts are self-hosted, and there are no third-party scripts or trackers.
+- **Transport and headers:** helmet, strict CSP (`connect-src 'self'`), `nosniff`, `no-referrer`, and `frame-ancestors 'none'` in both `nginx.conf` and `vercel.json`, rate limits (25 login/register requests and 300 total per 15 min per IP, 30 add-member requests), CORS allowlist, no stack traces in responses. Fonts are self-hosted, and there are no third-party scripts or trackers.
 - **Race conditions:** the database's unique constraints are the real guards, and the API turns their violations into clean 409/404 responses.
 
 ## Key design decisions
@@ -179,16 +191,17 @@ All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated
 
 ## Deployment
 
-**Database + API on Render** (`render.yaml` blueprint is included)
-1. Push the repo to GitHub. In Render, choose **New → Blueprint** and pick the repo. This creates `handin-api` and a free `handin-db` Postgres.
-2. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `CORS_ORIGIN` (your Vercel URL). `JWT_SECRET` is generated for you.
-3. Check `https://<api>.onrender.com/api/health` → `{"ok":true}`.
+**1. Database on Neon**
+1. Create a free PostgreSQL project on [Neon](https://neon.tech) and copy the pooled connection string (`DATABASE_URL`).
 
-You can use Neon or Supabase Postgres instead: set `DATABASE_URL` to its connection string and `DB_SSL=true`.
+**2. Backend on Render** (`render.yaml` blueprint is included)
+1. In Render, choose **New → Blueprint** and select this repo. This creates the `handin-api` web service with `healthCheckPath: /api/health` and all env vars marked `sync: false`.
+2. Fill in `DATABASE_URL` (Neon connection string), `DB_SSL=true`, `JWT_SECRET` (generate via `openssl rand -hex 48`), `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `CORS_ORIGIN` (your Vercel URL).
+3. Verify `https://<RENDER_API_HOST>/api/health` → `{"ok":true}`.
 
-**Frontend on Vercel**
-1. **Add New Project** → import the repo → **Root Directory `frontend`** (Vite is detected: build `npm run build`, output `dist`).
-2. Add the environment variable `VITE_API_URL=https://<api>.onrender.com/api` and deploy. `vercel.json` rewrites routes to `index.html` for the SPA.
-3. Put the Vercel URL into the API's `CORS_ORIGIN` (comma-separated if there are several) and redeploy the API.
+**3. Frontend on Vercel**
+1. Replace `<RENDER_API_HOST>` in `frontend/vercel.json` with your Render hostname (e.g. `handin-api.onrender.com`) and push. The `/api/(.*)` rewrite proxies API calls same-origin under the strict CSP (`connect-src 'self'`), so no `VITE_API_URL` is required.
+2. In Vercel, **Add New Project** → import this repo → set **Root Directory** to `frontend` (Vite is auto-detected: build `npm run build`, output `dist`) and deploy.
+3. Set `CORS_ORIGIN` on Render to your exact Vercel URL (`https://<your-app>.vercel.app`).
 
-> Render's free tier sleeps after inactivity, so the first request can take about 30 s. Open the API health URL before a demo.
+> The free Render backend sleeps after inactivity and may take **~50s** to wake on the first request.
