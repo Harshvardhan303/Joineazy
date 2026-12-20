@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, hasToken, setToken } from './api';
+import { api, hasToken, onSessionExpired, setToken } from './api';
 import Auth from './Auth';
 import Student from './Student';
 import Admin from './Admin';
@@ -8,6 +8,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(!hasToken());
   useEffect(() => {
+    onSessionExpired(() => setUser(null)); // any 401 mid-session drops back to sign-in
     if (hasToken()) api('/auth/me').then((d) => setUser(d.user)).catch(() => setToken(null)).finally(() => setReady(true));
   }, []);
   const signIn = (d) => { setToken(d.token); setUser(d.user); };
@@ -26,7 +27,7 @@ export default function App() {
           <button onClick={signOut} className="underline underline-offset-4 text-celadon/70 hover:text-white">Sign out</button>
         </div>
       </aside>
-      <main className="flex-1 p-5 md:p-10 max-w-5xl">{user.role === 'admin' ? <Admin /> : <Student />}</main>
+      <main className="flex-1 p-5 md:p-10 max-w-5xl">{user.role === 'admin' ? <Admin /> : <Student me={user} />}</main>
     </div>
   );
 }
