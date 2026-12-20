@@ -12,13 +12,13 @@ A role-based web app for Joineazy: students form groups and confirm their OneDri
 | **API health** | `https://handin-api.onrender.com/api/health` |
 | **Demo video** | [Watch Handin-DEMO.mp4](https://drive.google.com/file/d/1pXkFecXlTj7Q0HSzYEMWOyAHhUvvIxyQ/view?usp=drive_link) |
 
-**Demo credentials** *(throwaway demo accounts — update after seeding/registering on the live deployment)*
+**Demo credentials** *(throwaway demo accounts seeded on the live deployment for evaluation)*
 
-| Role | Email | Password |
-|---|---|---|
-| Professor (admin) | `prof.demo@example.edu` | `<demo-prof-password>` |
-| Student 1 | `student1.demo@example.edu` | `<demo-student1-password>` |
-| Student 2 | `student2.demo@example.edu` | `<demo-student2-password>` |
+| Role | Email | Password | Student ID |
+|---|---|---|---|
+| Professor (admin) | `prof.demo@gmail.com` | `Captain@303` | — |
+| Student 1 (`Team Alpha` creator) | `demo.s1.chk99@example.edu` | `StrongDemoPass!99` | `CHK-101` |
+| Student 2 (`Team Alpha` member) | `demo.s2.chk99@example.edu` | `StrongDemoPass!99` | `CHK-102` |
 
 > **Cold start note:** The backend runs on Render's free tier and sleeps after inactivity, so the first request may take **~50s** to wake up. Hit `/api/health` before starting a demo.
 
