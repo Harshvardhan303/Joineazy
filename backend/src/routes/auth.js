@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
@@ -18,6 +19,12 @@ const loginEmailLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+const COMMON_PASSWORDS = new Set(
+  readFileSync(new URL('../common-passwords.txt', import.meta.url), 'utf8')
+    .split(/\r?\n/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+);
 const DUMMY = bcrypt.hashSync('timing-equalizer', 12);
 const email = z.string().trim().toLowerCase().email('Enter a valid email').max(120);
 
@@ -27,7 +34,11 @@ r.post('/register', authLimit, async (req, res) => {
       name: z.string().trim().min(2, 'Name is too short').max(60),
       email,
       studentId: z.string().trim().regex(/^[A-Za-z0-9-]{3,20}$/, 'Student ID: 3-20 letters, numbers or dashes').optional().or(z.literal('')),
-      password: z.string().min(10, 'Use at least 10 characters').max(72),
+      password: z
+        .string()
+        .min(10, 'Use at least 10 characters')
+        .max(72)
+        .refine((v) => !COMMON_PASSWORDS.has(v.toLowerCase()), 'Choose a less common password'),
     }),
     req.body
   );

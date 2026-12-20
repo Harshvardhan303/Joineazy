@@ -36,6 +36,9 @@ try {
   ok(A.s === 201 && B.s === 201 && C.s === 201, 'register three students');
   ok((await reg('Dup', 'ASHA@uni.edu', '')).s === 409, 'duplicate email rejected (case-insensitive)');
   ok((await call('POST', '/auth/register', { name: 'x', email: 'bad', password: 'short' })).s === 400, 'invalid register body -> 400');
+  const common1 = await call('POST', '/auth/register', { name: 'Weak User', email: 'weak1@uni.edu', password: 'Password123' });
+  const common2 = await call('POST', '/auth/register', { name: 'Weak User', email: 'weak2@uni.edu', password: '1234567890' });
+  ok(common1.s === 400 && common2.s === 400, 'common passwords rejected on register (case-insensitive)', JSON.stringify([common1, common2]));
   const ta = A.d.token, tb = B.d.token, tc = C.d.token;
 
   ok((await call('POST', '/auth/login', { email: 'prof@example.edu', password: 'nope' })).s === 401, 'wrong admin password -> 401');
