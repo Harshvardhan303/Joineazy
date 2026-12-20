@@ -1,14 +1,16 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { q } from '../db.js';
 import { HttpError, parse, sign, requireAuth } from '../middleware.js';
 
 const r = Router();
+const authLimit = rateLimit({ windowMs: 15 * 60e3, limit: 25, standardHeaders: true, legacyHeaders: false });
 const DUMMY = bcrypt.hashSync('timing-equalizer', 12);
 const email = z.string().trim().toLowerCase().email('Enter a valid email').max(120);
 
-r.post('/register', async (req, res) => {
+r.post('/register', authLimit, async (req, res) => {
   const d = parse(
     z.object({
       name: z.string().trim().min(2, 'Name is too short').max(60),
@@ -31,7 +33,7 @@ r.post('/register', async (req, res) => {
   }
 });
 
-r.post('/login', async (req, res) => {
+r.post('/login', authLimit, async (req, res) => {
   const d = parse(z.object({ email, password: z.string().min(1).max(72) }), req.body);
   const { rows } = await q('select id,name,email,role,student_id,password_hash from users where email=$1', [d.email]);
   // Always run bcrypt so response time doesn't reveal whether an account exists.

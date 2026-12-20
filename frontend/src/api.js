@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || '/api';
+const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 let token = sessionStorage.getItem('t'); // cleared when the tab closes; JWT itself expires in 2h
 let onExpired = () => {};
 export const hasToken = () => !!token;
