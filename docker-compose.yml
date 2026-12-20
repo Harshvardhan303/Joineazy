@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: handin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: handin
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U handin"], interval: 5s, retries: 10 }
+    # no ports published: only the API can reach the database
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://handin:${DB_PASSWORD}@db:5432/handin
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ chars)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+    depends_on: { db: { condition: service_healthy } }
+  web:
+    build: ./frontend
+    ports: ["8080:8080"]
+    depends_on: [api]
+volumes: { pgdata: {} }
