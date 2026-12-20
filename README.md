@@ -1,5 +1,7 @@
 # Handin — Student, Group & Assignment Management
 
+[![CI](https://github.com/Harshvardhan303/Joineazy/actions/workflows/ci.yml/badge.svg)](https://github.com/Harshvardhan303/Joineazy/actions/workflows/ci.yml)
+
 A role-based web app for Joineazy: students form groups and confirm their OneDrive submissions, and professors post assignments and track each group's progress.
 
 ## Live demo

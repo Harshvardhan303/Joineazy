@@ -1,19 +1,28 @@
-// End-to-end API test: boots an in-memory Postgres (PGlite over the wire protocol) and the real API,
-// then walks every role through the main flows. No Docker or local Postgres needed: `npm test`.
+// End-to-end API test: uses TEST_DATABASE_URL (real Postgres in CI) when set, or boots an
+// in-memory Postgres (PGlite over the wire protocol) locally. No Docker needed: `npm test`.
+import pg from 'pg';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const PORT = 4100, PG = 5433, BASE = `http://127.0.0.1:${PORT}/api`;
-const db = await PGlite.create();
-const server = new PGLiteSocketServer({ db, port: PG, host: '127.0.0.1' });
-await server.start();
+const extUrl = process.env.TEST_DATABASE_URL;
+let db, server, dbUrl;
+if (extUrl) {
+  dbUrl = extUrl;
+  db = new pg.Pool({ connectionString: extUrl });
+} else {
+  db = await PGlite.create();
+  server = new PGLiteSocketServer({ db, port: PG, host: '127.0.0.1' });
+  await server.start();
+  dbUrl = `postgres://postgres:postgres@127.0.0.1:${PG}/postgres`;
+}
 
 const api = spawn(process.execPath, ['src/index.js'], {
   cwd: fileURLToPath(new URL('..', import.meta.url)),
-  env: { ...process.env, PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${PG}/postgres`,
-    DB_POOL_MAX: '1', JWT_SECRET: 'x'.repeat(48), ADMIN_EMAIL: 'Prof@Example.edu', ADMIN_PASSWORD: 'ProfPassword123', CORS_ORIGIN: 'http://localhost:5173' },
+  env: { ...process.env, PORT: String(PORT), DATABASE_URL: dbUrl,
+    DB_POOL_MAX: extUrl ? '10' : '1', JWT_SECRET: 'x'.repeat(48), ADMIN_EMAIL: 'Prof@Example.edu', ADMIN_PASSWORD: 'ProfPassword123', CORS_ORIGIN: 'http://localhost:5173' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let logs = '';
@@ -153,6 +162,7 @@ try {
 } finally {
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) console.log('--- api logs ---\n' + logs);
-  api.kill(); await server.stop(); await db.close();
+  api.kill();
+  if (server) { await server.stop(); await db.close(); } else { await db.end(); }
   process.exit(fail ? 1 : 0);
 }
