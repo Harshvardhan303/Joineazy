@@ -2,14 +2,16 @@
 
 [![CI](https://github.com/Harshvardhan303/Joineazy/actions/workflows/ci.yml/badge.svg)](https://github.com/Harshvardhan303/Joineazy/actions/workflows/ci.yml)
 
+![Handin screenshot](docs/screenshot.png)
+
 A role-based web app for Joineazy: students form groups and confirm their OneDrive submissions, and professors post assignments and track each group's progress.
 
 ## Live demo
 
 | | |
 |---|---|
-| **Live app** | `https://joineazy-bay.vercel.app` |
-| **API health** | `https://handin-api.onrender.com/api/health` |
+| **Live app** | [https://joineazy-bay.vercel.app](https://joineazy-bay.vercel.app) |
+| **API health** | [https://handin-api.onrender.com/api/health](https://handin-api.onrender.com/api/health) |
 | **Demo video** | [Watch Handin-DEMO.mp4](https://drive.google.com/file/d/1pXkFecXlTj7Q0HSzYEMWOyAHhUvvIxyQ/view?usp=drive_link) |
 
 **Demo credentials**
@@ -78,14 +80,15 @@ The schema is created on API start. The professor account is seeded from `ADMIN_
 ```bash
 cd backend && npm test
 ```
-The test starts an in-memory Postgres (or connects to `TEST_DATABASE_URL` in CI) and the real API, then runs 59 end-to-end checks. They cover auth, live DB role checks (deleted users, demoted admins), common-password rejection, per-email login lockouts, group rules, account-enumeration resistance, OneDrive link validation, assignment targeting, the two-step confirmation (forged, cross-user and replayed tokens), analytics after re-targeting, concurrent requests, and deletion behaviour.
+The test starts an in-memory Postgres (or connects to `TEST_DATABASE_URL` in CI) and the real API, then runs 62 end-to-end checks. They cover auth, live DB role checks (deleted users, demoted admins), common-password rejection, per-email login lockouts, 2-hop proxy IP rate-limit isolation, group rules, account-enumeration resistance, OneDrive link validation, assignment targeting, the two-step confirmation (forged, cross-user and replayed tokens), analytics after re-targeting, concurrent requests, and deletion behaviour.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  B["Browser: React + Tailwind SPA"] -- "HTTPS /api + Bearer JWT" --> X["Express API: helmet, CORS, rate limit, zod, JWT + role guards"]
-  X -- "parameterised SQL (pg pool)" --> D[("PostgreSQL")]
+  B["Browser"] -- "HTTPS" --> V["Vercel (React SPA + /api rewrite)"]
+  V -- "HTTPS /api + Bearer JWT" --> R["Render (Express API)"]
+  R -- "TLS parameterised SQL (pg pool)" --> N[("Neon (PostgreSQL)")]
 ```
 
 - **Frontend:** a single-page app. `api.js` attaches the JWT and handles expired sessions. `Student.jsx` and `Admin.jsx` are the two role views, and `ui.jsx` holds the shared components (progress strip, bar chart, ring, panels).
@@ -185,12 +188,13 @@ All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated
 - **Input & race safety:** Zod validation on every request body and UUID parameter, parameterised SQL only, 10 KB JSON body cap, and an HTTPS host allowlist for OneDrive/SharePoint links (look-alike domains rejected). Database unique constraints guard concurrent writes, cleanly mapped to `409`/`404`.
 - **Headers:** `helmet` on the API plus strict CSP (`default-src 'self'; connect-src 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Cross-Origin-Opener-Policy: same-origin` in both `frontend/vercel.json` and `frontend/nginx.conf`.
 - **Data minimisation:** Handin never receives or stores student files — only external OneDrive links and submission timestamps. Teammates see names and student IDs only (never peer emails). Fonts are self-hosted with zero third-party scripts, analytics, or trackers.
-- **TLS & encryption at rest:** All traffic is encrypted in transit via HTTPS/TLS (browser ↔ Vercel ↔ Render ↔ Neon with `DB_SSL=true`). Neon encrypts PostgreSQL storage and backups at rest (AES-256).
+- **TLS & encryption at rest:** All traffic is encrypted in transit via HTTPS/TLS (browser ↔ Vercel ↔ Render ↔ Neon with `DB_SSL=true`). Neon encrypts data at rest.
 - **Why true end-to-end (E2E) encryption does not apply:** Handin is a workflow and analytics tracker, not a private messaging vault. The server must inspect assignment targets, validate OneDrive URLs, enforce group membership, and aggregate completion counts across students and groups. Server-blind E2E encryption would break server-side RBAC, validation, and analytics while offering no extra protection for assignment files (which stay on OneDrive and never pass through Handin).
 
 ## Known limitations
 - **Free-tier cold start:** Render's free web service spins down after inactivity, so the first request after idle may take **~50s** to wake up (pre-warm by opening `/api/health` before a demo).
 - **JWT storage tradeoff:** The 2-hour JWT is stored in `sessionStorage` so it clears when the tab closes and avoids cross-site CSRF without extra cookie-domain complexity across hosts. This relies on the strict CSP and zero third-party scripts to prevent XSS; a future hardening step would move the session to an `HttpOnly; Secure; SameSite=Strict` cookie paired with a CSRF token so JavaScript cannot read the token at all.
+- **Per-email login lockout tradeoff:** The 5-failure / 15-minute per-email lockout stops distributed password guessing across rotating IPs, but allows an attacker who knows a user's email to temporarily lock that account for 15 minutes. This was chosen deliberately as the safer default against credential stuffing.
 - **In-memory rate limiting:** `express-rate-limit` counters live in process memory (sufficient for a single Render instance, but reset on restarts and would need a shared Redis store before scaling horizontally).
 
 ## Key design decisions
