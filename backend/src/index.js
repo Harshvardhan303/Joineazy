@@ -16,7 +16,9 @@ if ((process.env.JWT_SECRET || '').length < 32) {
 }
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+// Production traffic traverses two proxies: Browser -> Vercel (/api rewrite) -> Render -> Express.
+// Trusting 2 hops resolves req.ip to the real visitor IP while ignoring any client-spoofed prefix.
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 2);
 app.use(helmet());
 app.use(cors({ origin: (process.env.CORS_ORIGIN || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean), methods: ['GET', 'POST', 'PUT', 'DELETE'] }));
 app.use(express.json({ limit: '10kb' }));

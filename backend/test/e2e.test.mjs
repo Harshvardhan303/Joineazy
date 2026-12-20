@@ -32,8 +32,8 @@ if (!logs.includes('ready')) { console.error('API did not start\n' + logs); proc
 
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond ? '' : '  ' + extra}`); };
-async function call(method, path, body, token) {
-  const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
+async function call(method, path, body, token, headers = {}) {
+  const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }), ...headers }, body: body && JSON.stringify(body) });
   const d = r.status === 204 ? {} : await r.json().catch(() => ({}));
   return { s: r.status, d };
 }
@@ -157,6 +157,21 @@ try {
   ok(locked.s === 429 && locked.d.error === 'Too many login attempts. Try again later.', '6th failed login for same email -> generic 429', JSON.stringify(locked));
   const other = await call('POST', '/auth/login', { email: 'other@uni.edu', password: 'wrong' });
   ok(other.s === 401, 'per-email lockout does not block other emails', JSON.stringify(other));
+
+  // Trust proxy (2 hops: Browser -> Vercel -> Render): two different clients behind the same proxy
+  // IP must get separate IP rate-limit buckets on POST /auth/login.
+  const proxyIp = '76.76.21.21';
+  const xffA = { 'X-Forwarded-For': `198.51.100.10, ${proxyIp}` };
+  const xffB = { 'X-Forwarded-For': `198.51.100.20, ${proxyIp}` };
+  // Exhaust Client A's 25-request IP bucket (empty password fails Zod before bcrypt, still counted by authLimit).
+  const burstA = await Promise.all(
+    Array.from({ length: 25 }, (_, i) => call('POST', '/auth/login', { email: `ipa-${i}@uni.edu`, password: '' }, null, xffA))
+  );
+  ok(burstA.every((r) => r.s === 400), '25 login requests from Client A within IP limit', burstA.map((r) => r.s).join(','));
+  const blockedA = await call('POST', '/auth/login', { email: 'ipa-26@uni.edu', password: '' }, null, xffA);
+  ok(blockedA.s === 429, '26th login request from Client A hits IP rate limit (429)', JSON.stringify(blockedA));
+  const allowedB = await call('POST', '/auth/login', { email: 'ipb-1@uni.edu', password: 'wrong' }, null, xffB);
+  ok(allowedB.s === 401, 'Client B behind same proxy IP gets its own rate-limit bucket (not 429)', JSON.stringify(allowedB));
 } catch (e) {
   fail++; console.error(e);
 } finally {
