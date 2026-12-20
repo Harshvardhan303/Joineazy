@@ -6,7 +6,7 @@ A role-based web app for Joineazy: students form groups and confirm their OneDri
 
 | | |
 |---|---|
-| **Live app** | `https://<your-app>.vercel.app` |
+| **Live app** | `https://joineazy-bay.vercel.app` |
 | **API health** | `https://handin-api.onrender.com/api/health` |
 | **Demo video** | `<demo-video-url>` |
 
