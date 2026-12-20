@@ -126,6 +126,13 @@ try {
   const grp = await db.query(`select created_by from groups where id=$1`, [g1]);
   ok(grp.rows.length === 1 && grp.rows[0].created_by === null, 'deleting the group creator keeps the group');
 
+  // requireAuth loads live user + role from DB: deleted user -> 401, demoted admin -> 403.
+  ok((await call('GET', '/assignments', null, ta)).s === 401, 'deleted user token rejected on protected route');
+  ok((await call('GET', '/groups/mine', null, ta)).s === 401, 'deleted user token rejected on student route');
+  await db.query(`update users set role='student' where email='prof@example.edu'`);
+  ok((await call('GET', '/admin/analytics', null, tp)).s === 403, 'demoted admin token loses admin access immediately');
+  await db.query(`update users set role='admin' where email='prof@example.edu'`);
+
   const bad = await call('POST', '/auth/login', { email: 'nobody@uni.edu', password: 'whatever' });
   ok(bad.d.error === 'Email or password is incorrect', 'generic login error', JSON.stringify(bad));
 } catch (e) {

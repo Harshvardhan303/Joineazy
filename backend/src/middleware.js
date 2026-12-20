@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { q } from './db.js';
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -17,16 +18,19 @@ export const signConfirm = (claims) =>
 export const verifyConfirm = (t) =>
   jwt.verify(t, process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'handin-confirm' });
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const h = req.headers.authorization || '';
   if (!h.startsWith('Bearer ')) return res.status(401).json({ error: 'Sign in required' });
+  let p;
   try {
-    const p = jwt.verify(h.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'handin' });
-    req.user = { id: p.sub, role: p.role };
-    next();
+    p = jwt.verify(h.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'handin' });
   } catch {
-    res.status(401).json({ error: 'Session expired. Sign in again.' });
+    return res.status(401).json({ error: 'Session expired. Sign in again.' });
   }
+  const { rows } = await q('select id, role from users where id=$1', [p.sub]);
+  if (!rows[0]) return res.status(401).json({ error: 'Session expired. Sign in again.' });
+  req.user = { id: rows[0].id, role: rows[0].role };
+  next();
 }
 export const requireRole = (role) => (req, res, next) =>
   req.user?.role === role ? next() : res.status(403).json({ error: 'You do not have access to this' });
