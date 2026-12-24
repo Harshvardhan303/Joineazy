@@ -12,7 +12,7 @@ A role-based full-stack web application for **Joineazy**: students enroll in cou
 |---|---|
 | **Live app** | [https://joineazy-bay.vercel.app](https://joineazy-bay.vercel.app) |
 | **API health** | [https://handin-api.onrender.com/api/health](https://handin-api.onrender.com/api/health) |
-| **Demo video** | [Watch Handin-DEMO.mp4](https://drive.google.com/file/d/1pXkFecXlTj7Q0HSzYEMWOyAHhUvvIxyQ/view?usp=drive_link) |
+| **Demo video** | [Watch Round 2 Demo](https://drive.google.com/file/d/16u17lQKpKybsI2PYjBV8f48_U_nMZsBm/view?usp=sharing) |
 | **Repository** | [https://github.com/Harshvardhan303/Joineazy](https://github.com/Harshvardhan303/Joineazy) |
 
 **Demo credentials**
