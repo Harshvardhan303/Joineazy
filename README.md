@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/Harshvardhan303/Joineazy/actions/workflows/ci.yml/badge.svg)](https://github.com/Harshvardhan303/Joineazy/actions/workflows/ci.yml)
 
-![Handin screenshot](docs/screenshot.png)
+![Handin Professor Dashboard](docs/screenshot.png)
 
-A role-based web app for Joineazy: students form groups and confirm their OneDrive submissions, and professors post assignments and track each group's progress.
+A role-based full-stack web application for **Joineazy**: students enroll in courses, form course-scoped groups, and confirm OneDrive submissions for both **individual** and **group** assignments (with **leader-only acknowledgment** reflected across all group members), while professors manage courses, post individual or group assignments, filter submissions by status, and track analytics.
 
 ## Live demo
 
@@ -20,7 +20,7 @@ A role-based web app for Joineazy: students form groups and confirm their OneDri
 | Role | Email | Password | Student ID |
 |---|---|---|---|
 | Professor (admin) | `prof.demo@example.edu` | *see submission PDF* | — |
-| Student 1 (`Team Alpha` creator) | `demo.s1.chk99@example.edu` | *see submission PDF* | `CHK-101` |
+| Student 1 (`Team Alpha` leader) | `demo.s1.chk99@example.edu` | *see submission PDF* | `CHK-101` |
 | Student 2 (`Team Alpha` member) | `demo.s2.chk99@example.edu` | *see submission PDF* | `CHK-102` |
 
 Demo accounts are for evaluation only and will be rotated or removed after review.
@@ -29,28 +29,43 @@ Demo accounts are for evaluation only and will be rotated or removed after revie
 
 ## Overview
 
-**Students**
-- Register and sign in (JWT).
-- Create a group, then add teammates by **email or student ID**. The group creator can remove members, and any member can leave.
-- See every assignment aimed at their group, with a **Pending / Past due / Confirmed** badge and a link to its OneDrive folder.
-- Confirm a submission in **two steps** ("Yes, I have submitted" → "Confirm submission"). The server checks both steps, not just the UI.
-- Follow the group's progress on a tick-strip progress bar ("3 of 5 confirmed").
+**Students (`/student` → `/courses/:id`)**
+- Smooth sign-in and registration with real-time inline validation, password checklist, spinner feedback, and automatic JWT role redirection to `/student`.
+- Responsive **course-card grid** displaying all enrolled courses with completion progress bars, overdue badges, and group status — plus 1-click self-enrollment or join-by-code.
+- Click any course card to open its **Course Assignment Page**: filter by All / Individual / Group / Pending / Confirmed, open OneDrive submission folders, and manage a course-scoped group (create as leader, add enrolled teammates by email or student ID, remove/leave).
+- **Individual assignments:** any enrolled student confirms via two-step verification (*"Yes, I have submitted"* → *"Confirm submission"*).
+- **Group assignments (leader-only):** only the **group leader** can acknowledge submission (enforced both in UI and server-side with `403` for non-leaders); once acknowledged, the confirmed status, checkmark badge, and progress bar update across all group members.
 
-**Professors (admin)**
-- Create, edit, delete and view assignments (title, description, due date, OneDrive link).
-- Assign work to **all students** or **specific groups**.
-- **Tracking:** per assignment, see which groups have confirmed, who confirmed and when, and each group's members.
-- **Students:** see every student with their group, their group's completion, and how many confirmations they made. The list is searchable.
-- **Overview:** summary counts, an overall completion ring, and bar charts of completion by assignment and by group.
+**Professors (`/professor` → `/courses/:id`)**
+- Responsive **courses-taught dashboard** showing student count, group count, assignment count, and submission rate on each course card, plus create/edit/delete course management.
+- Click any course to manage **Individual** or **Group** assignments (targeting all groups or specific groups in that course), enroll students, and monitor **Submissions & Filters** (`All` / `Submitted` / `Pending` / `Past due` with live counts).
+- **Analytics & All Students tabs:** summary counters, animated completion ring, horizontal bar charts by course, assignment, and group, and a searchable student-wise directory combining individual + group progress.
 
-Files are never uploaded to Handin. Students upload to OneDrive; Handin stores only the link and the confirmation.
+Files are never uploaded to Handin. Students upload to OneDrive; Handin stores only the validated link and the acknowledgment.
+
+## UI/UX design choices & rationale
+- **Course-first navigation hierarchy:** Grouping assignments under clickable course cards (`/student` and `/professor` → `/courses/:id`) mirrors how students and professors mentally organize coursework and prevents a flat list from becoming noisy across multiple subjects.
+- **Visual clarity for Individual vs. Group rules:** Distinct `Individual` (moss) and `Group` (spruce) badges paired with an explicit `Leader` tag make it immediately obvious who can acknowledge a task. Non-leader teammates see a calm inline explanation rather than a broken or confusing disabled button.
+- **Dual progress visualization & feedback:** Every course and assignment combines a smooth animated `ProgressBar` (percentage fill) with Handin's signature rose `Strip` (one tick per task), animated SVG checkmarks (`CheckIcon` + `popIn`), and floating `Toast` confirmations — giving clear status feedback while honoring `prefers-reduced-motion: reduce`.
+- **Intentional editorial palette & typography:** Spruce (`#12312B`), celadon (`#DCE8DE`), paper (`#F6F9F3`), rose (`#D93F76`), and citron (`#E7D54A`) provide strong WCAG contrast without visual fatigue; self-hosted `Bricolage Grotesque` + `IBM Plex Sans` load with zero external font trackers.
+- **Responsive grids & skeleton loaders:** Course cards adapt cleanly across mobile (`1` col), tablet (`2` cols), and desktop (`3` cols), and shimmer skeleton cards prevent layout jumps during network loads.
+
+## UI flow screenshots
+
+| Auth (inline validation & role redirect) | Student course dashboard |
+|---|---|
+| ![Login flow](docs/screenshot-login.png) | ![Student dashboard](docs/screenshot-student-dashboard.png) |
+
+| Course assignment page (Individual & Group leader-only) | Professor submissions & status filters |
+|---|---|
+| ![Course assignments](docs/screenshot-course-assignments.png) | ![Professor tracking](docs/screenshot-professor-tracking.png) |
 
 ## Tech stack
 React 18 + Vite + Tailwind CSS · Node.js 22 + Express 5 · PostgreSQL 16 · JWT (HS256) · zod · Docker + nginx
 
 ```
-backend/   Express API (src/routes/*, src/db.js schema, test/e2e.test.mjs)
-frontend/  React SPA (src/Student.jsx, src/Admin.jsx, src/ui.jsx)
+backend/   Express API (src/routes/{auth,courses,groups,assignments,admin}.js, src/db.js, test/e2e.test.mjs)
+frontend/  React SPA (src/{App,Auth,Student,Admin,ui}.jsx, src/api.js)
 ```
 
 ## Setup and run
@@ -75,13 +90,13 @@ npm run dev               # terminal 3: http://localhost:5173 (proxies /api to :
 ```
 If you have your own Postgres, set `DATABASE_URL` to it and `DB_POOL_MAX=10`. You don't need `db:dev` then.
 
-The schema is created on API start. The professor account is seeded from `ADMIN_EMAIL` / `ADMIN_PASSWORD`, because professors can't self-register.
+The schema migrates automatically on API start (idempotent upgrades supported). The professor account is seeded from `ADMIN_EMAIL` / `ADMIN_PASSWORD`, because professors cannot self-register.
 
 ### Tests
 ```bash
 cd backend && npm test
 ```
-The test starts an in-memory Postgres (or connects to `TEST_DATABASE_URL` in CI) and the real API, then runs 62 end-to-end checks. They cover auth, live DB role checks (deleted users, demoted admins), common-password rejection, per-email login lockouts, 2-hop proxy IP rate-limit isolation, group rules, account-enumeration resistance, OneDrive link validation, assignment targeting, the two-step confirmation (forged, cross-user and replayed tokens), analytics after re-targeting, concurrent requests, and deletion behaviour.
+Runs **82 end-to-end checks** against in-memory Postgres locally (or real PostgreSQL 16 via `TEST_DATABASE_URL` in CI). Covers auth & role redirects, live DB role verification (deleted users, demoted admins), common-password rejection, per-email login lockouts, 2-hop proxy IP rate-limit isolation, courses & enrollments, course-scoped groups, individual vs. leader-only group two-step confirmations, status filtering (`all`/`submitted`/`pending`/`overdue`), analytics, race conditions, and deletion behavior.
 
 ## Architecture
 
@@ -92,24 +107,39 @@ flowchart LR
   R -- "TLS parameterised SQL (pg pool)" --> N[("Neon (PostgreSQL)")]
 ```
 
-- **Frontend:** a single-page app. `api.js` attaches the JWT and handles expired sessions. `Student.jsx` and `Admin.jsx` are the two role views, and `ui.jsx` holds the shared components (progress strip, bar chart, ring, panels).
-- **Backend:** routers by resource (`auth`, `groups`, `assignments`, `admin`). Each route validates input with zod, checks the role with `requireRole`, and checks ownership in SQL before touching data.
-- **Database:** one `assignment_audience` view decides which groups owe which assignment. Every count and permission check reads from it, so the student list, the confirmation check and the analytics always agree.
-- **Docker:** nginx serves the built SPA and proxies `/api`, so the browser sees one origin. Postgres isn't published outside the compose network.
+### Frontend component architecture
+
+```mermaid
+flowchart TD
+  App["App.jsx (History Router + Session Guard)"]
+  App -- "/login" --> Auth["Auth.jsx (Inline Validation + Strength Checklist)"]
+  App -- "/student" --> StudentDash["Student.jsx (Course Grid + Join/Catalog)"]
+  StudentDash -- "/courses/:id" --> StudentCourse["StudentCourse (GroupPanel + Individual/Leader-Only Assignments + Confirm)"]
+  App -- "/professor" --> AdminDash["Admin.jsx (CoursesTab · AnalyticsTab · AllStudentsTab)"]
+  AdminDash -- "/courses/:id" --> ProfCourse["ProfessorCourse (Assignment CRUD · Submissions & Status Filters · Enrolled Students)"]
+  App -- "unknown path" --> NotFound["NotFound (404)"]
+  StudentCourse --> UI["ui.jsx (ProgressBar · Strip · CheckIcon · Badge · Bars · Ring · Toast · SkeletonCards)"]
+  ProfCourse --> UI
+```
 
 ## Database schema
 
 ```mermaid
 erDiagram
-  users ||--o{ groups : creates
+  users ||--o{ courses : teaches
+  courses ||--o{ course_enrollments : has
+  users ||--o{ course_enrollments : enrolls_in
+  courses ||--o{ groups : scopes
+  users ||--o{ groups : leads
   groups ||--|{ group_members : has
-  users ||--o| group_members : "belongs to (max 1)"
+  users ||--o{ group_members : "belongs to (max 1 per course)"
+  courses ||--o{ assignments : contains
   users ||--o{ assignments : posts
-  assignments ||--o{ assignment_targets : "audience = selected"
+  assignments ||--o{ assignment_targets : "group + selected"
   groups ||--o{ assignment_targets : receives
   assignments ||--o{ submissions : has
-  groups ||--o{ submissions : confirms
-  users ||--o{ submissions : confirmed_by
+  groups ||--o{ submissions : "group submission"
+  users ||--o{ submissions : "individual submission / confirmed_by"
 
   users {
     uuid id PK
@@ -119,22 +149,41 @@ erDiagram
     text password_hash
     text role "student|admin"
   }
+  courses {
+    uuid id PK
+    text code UK
+    text title
+    text description
+    text term
+    text join_code UK
+    uuid professor_id FK
+  }
+  course_enrollments {
+    uuid course_id PK,FK
+    uuid student_id PK,FK
+    timestamptz enrolled_at
+  }
   groups {
     uuid id PK
+    uuid course_id FK
     text name
+    uuid leader_id FK "set null on delete"
     uuid created_by FK "set null on delete"
   }
   group_members {
     uuid group_id PK,FK
-    uuid user_id PK,FK,UK
+    uuid course_id FK "unique(course_id, user_id)"
+    uuid user_id PK,FK
     uuid added_by FK
   }
   assignments {
     uuid id PK
+    uuid course_id FK
     text title
     text description
     timestamptz due_date
     text onedrive_link
+    text submission_type "individual|group"
     text audience "all|selected"
     uuid created_by FK
   }
@@ -143,83 +192,80 @@ erDiagram
     uuid group_id PK,FK
   }
   submissions {
-    uuid assignment_id PK,FK
-    uuid group_id PK,FK
+    uuid id PK
+    uuid assignment_id FK
+    uuid group_id FK "partial unique (assignment_id, group_id)"
+    uuid student_id FK "partial unique (assignment_id, student_id)"
     uuid confirmed_by FK
+    text status "submitted|acknowledged"
     timestamptz confirmed_at
   }
 ```
 
-- `group_members.user_id` is **unique**, so each student is in at most one group and a confirmation always maps to exactly one group.
-- `submissions` has the primary key **(assignment_id, group_id)**, so each group confirms once. `confirmed_by` and `confirmed_at` give the student-level view.
-- **View `assignment_audience(assignment_id, group_id)`:** every group for `audience='all'`, otherwise the rows in `assignment_targets`. If a professor later removes a group from an assignment, that group's confirmation is kept but no longer counted.
-- Deleting a user sets `created_by` / `confirmed_by` to NULL rather than cascading, so a group's history survives.
+- `group_members` has a unique index on **(course_id, user_id)** so a student belongs to at most one group per course, while freely joining different teams across multiple courses.
+- `submissions` enforces `submissions_owner_xor` (either `group_id` or `student_id` is set, never both) with partial unique indexes so each individual student or group confirms at most once per assignment.
+- **SQL views `assignment_audience` & `individual_audience`:** single source of truth for targeting across student views, confirmation guards, and analytics.
+- Deleting a user sets `leader_id` / `created_by` / `confirmed_by` to NULL rather than cascading, preserving group and submission history.
 
 ## API
 
-All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated routes need `Authorization: Bearer <jwt>`.
+All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated routes require `Authorization: Bearer <jwt>`.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | GET | `/api/health` | public | Liveness check |
-| POST | `/api/auth/register` | public | Student sign-up `{name,email,studentId?,password}` → `{token,user}` |
-| POST | `/api/auth/login` | public | `{email,password}` → `{token,user}` (JWT, 2h) |
-| GET | `/api/auth/me` | any | Current user |
-| GET | `/api/groups/mine` | student | My group and members (names and IDs only) |
-| POST | `/api/groups` | student | Create group `{name}` (one per student) |
-| POST | `/api/groups/:id/members` | student (member) | Add teammate `{identifier}` (email or student ID) |
-| DELETE | `/api/groups/:id/members/:userId` | student | Creator removes a member, or a member leaves |
-| GET | `/api/assignments` | any | Student: own assignments + confirmation status. Admin: all + targeted/confirmed counts |
-| POST | `/api/assignments` | admin | Create `{title,description,dueDate,onedriveLink,audience,groupIds}` |
-| PUT | `/api/assignments/:id` | admin | Update (replaces targets) |
-| DELETE | `/api/assignments/:id` | admin | Delete assignment and its confirmations |
-| POST | `/api/assignments/:id/confirm/start` | student | Step 1 → `{token}` valid for 2 minutes |
-| POST | `/api/assignments/:id/confirm` | student | Step 2 `{token}` → records the group's confirmation |
-| GET | `/api/admin/analytics` | admin | Totals, completion per assignment and per group |
-| GET | `/api/admin/assignments/:id/status` | admin | Group-wise status with members for one assignment |
-| GET | `/api/admin/students` | admin | Student-wise progress |
-| GET | `/api/admin/groups` | admin | Groups (for targeting) |
+| POST | `/api/auth/register` | public | Student sign-up → `{token, user, redirectTo: "/student"}` |
+| POST | `/api/auth/login` | public | Login → `{token, user, redirectTo}` (JWT, 2h) |
+| GET | `/api/auth/me` | any | Current user + `redirectTo` |
+| GET | `/api/courses` | any | Student: enrolled courses + progress. Admin: courses taught + analytics |
+| GET | `/api/courses/catalog` | student | Available courses with enrollment status |
+| POST / PUT / DELETE | `/api/courses[/:id]` | admin | Manage courses |
+| POST | `/api/courses/join` | student | Enroll via `{joinCode}` |
+| POST | `/api/courses/:id/enroll` | admin | Enroll a student by email or student ID |
+| GET | `/api/courses/:id` | any | Course details, group/members, and course assignments |
+| GET | `/api/groups/mine?courseId=` | student | My group(s) and members (names and IDs only) |
+| POST | `/api/groups` | student | Create course group `{courseId, name}` (creator becomes leader) |
+| POST | `/api/groups/:id/members` | student (member) | Add enrolled teammate `{identifier}` (email or student ID) |
+| DELETE | `/api/groups/:id/members/:userId` | student | Leader removes a member, or a member leaves |
+| GET | `/api/assignments?courseId=` | any | Assignments + confirmation/leader status (student) or counts (admin) |
+| POST / PUT / DELETE | `/api/assignments[/:id]` | admin | Manage individual or group assignments |
+| POST | `/api/assignments/:id/confirm/start` | student | Step 1 → `{token}` (2 min; enforces leader-only on group tasks) |
+| POST | `/api/assignments/:id/confirm` | student | Step 2 `{token}` → records individual or group acknowledgment |
+| GET | `/api/admin/analytics?courseId=` | admin | Totals + per-course, per-assignment, and per-group completion |
+| GET | `/api/admin/assignments/:id/status?status=` | admin | Group-wise or student-wise status filtered by `all|submitted|pending|overdue` |
+| GET | `/api/admin/students?courseId=` | admin | Student-wise combined individual + group progress |
+| GET | `/api/admin/groups?courseId=` | admin | Course groups (for targeting) |
 
 ## Security model
-- **Authentication:** Passwords are hashed with `bcryptjs` (cost 12), require 10+ characters, and are checked case-insensitively against a bundled top-1000 common-password list on registration. Session JWTs are HS256-pinned, 2h-expiry, issuer-checked (`handin`), and require a 32+ character `JWT_SECRET`. On every authenticated request, `requireAuth` loads the user's live `id` and `role` from PostgreSQL — deleted accounts are immediately rejected with `401` and demoted admins lose access without waiting for token expiry.
-- **Roles & authorisation:** `requireRole` enforces role boundaries server-side on every route, and professors are seeded strictly from env vars (never self-registered). SQL ownership checks ensure students only read or confirm assignments targeted to their own group and only modify their own group (preventing IDOR).
-- **Two-step confirmation token:** Step 1 (`POST /api/assignments/:id/confirm/start`) returns a 2-minute HS256 token bound to `(user, assignment, group)` with a separate issuer (`handin-confirm`) so it cannot be reused as a session token. Step 2 (`POST /api/assignments/:id/confirm`) requires that exact token; neither step alone records a submission.
-- **Anti-enumeration:** Login runs a timing-equalizer bcrypt hash for unknown emails and always returns one generic error (`Email or password is incorrect`). The per-email lockout returns a generic `429` regardless of whether an email exists. Adding a teammate returns the same `404` whether the student does not exist or is already in a group.
-- **Rate limits:** 300 requests / 15 min per IP across `/api`, 25 requests / 15 min per IP on `/api/auth/login` and `/api/auth/register`, 5 failed login attempts / 15 min keyed by lowercased email (`429`), and 30 requests / 15 min on adding group members.
-- **Input & race safety:** Zod validation on every request body and UUID parameter, parameterised SQL only, 10 KB JSON body cap, and an HTTPS host allowlist for OneDrive/SharePoint links (look-alike domains rejected). Database unique constraints guard concurrent writes, cleanly mapped to `409`/`404`.
-- **Headers:** `helmet` on the API plus strict CSP (`default-src 'self'; connect-src 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Cross-Origin-Opener-Policy: same-origin` in both `frontend/vercel.json` and `frontend/nginx.conf`.
-- **Data minimisation:** Handin never receives or stores student files — only external OneDrive links and submission timestamps. Teammates see names and student IDs only (never peer emails). Fonts are self-hosted with zero third-party scripts, analytics, or trackers.
-- **TLS & encryption at rest:** All traffic is encrypted in transit via HTTPS/TLS (browser ↔ Vercel ↔ Render ↔ Neon with `DB_SSL=true`). Neon encrypts data at rest.
-- **Why true end-to-end (E2E) encryption does not apply:** Handin is a workflow and analytics tracker, not a private messaging vault. The server must inspect assignment targets, validate OneDrive URLs, enforce group membership, and aggregate completion counts across students and groups. Server-blind E2E encryption would break server-side RBAC, validation, and analytics while offering no extra protection for assignment files (which stay on OneDrive and never pass through Handin).
+- **Authentication:** Passwords use `bcryptjs` (cost 12), 10+ character minimum, and case-insensitive rejection against a bundled top-1000 common-password list. Session JWTs are HS256-pinned, 2h-expiry, issuer-checked (`handin`), and require a 32+ char `JWT_SECRET`. `requireAuth` queries PostgreSQL on every request for live `id` and `role` (deleted accounts get `401`; demoted admins immediately lose access).
+- **Roles & authorisation:** `requireRole` enforces role guards on every route; professors are seeded strictly from env vars. Students can only access courses they are enrolled in, modify their own course group, and — for `group` assignments — only the **group leader** can acknowledge submission (`403` for non-leaders).
+- **Two-step confirmation token:** Step 1 issues a 2-minute HS256 token bound to `(user, assignment, type, group?)` with distinct issuer `handin-confirm`. Step 2 verifies claims and live leader status before recording.
+- **Anti-enumeration:** Timing-equalizer bcrypt hash + single generic login error; generic `429` on per-email lockout; generic `404` when adding teammates whether missing, unenrolled, or already grouped.
+- **Rate limits:** 300/15m per IP globally, 25/15m per IP on login/register (`trust proxy = 2` hops for Vercel → Render), 5 failures/15m per lowercased email on login (`429`), and 30/15m on adding group members.
+- **Input & race safety:** Zod validation on every body/UUID/query parameter, parameterized SQL only, 10 KB JSON cap, HTTPS OneDrive/SharePoint URL allowlist, and DB unique indexes guarding concurrent writes (`409`/`404`).
+- **Headers:** `helmet` on API + strict CSP (`default-src 'self'; connect-src 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Cross-Origin-Opener-Policy: same-origin` in both `frontend/vercel.json` and `frontend/nginx.conf`.
+- **Data minimisation & TLS:** No file uploads, no peer email exposure, self-hosted fonts, zero third-party scripts/trackers, end-to-end HTTPS/TLS (`DB_SSL=true` to Neon), and encryption at rest on Neon.
+- **Why true end-to-end (E2E) encryption does not apply:** Handin must inspect assignment targets, enforce course/group RBAC, validate OneDrive URLs, and compute server-side analytics; student files stay on OneDrive and never pass through Handin.
 
 ## Known limitations
-- **Free-tier cold start:** Render's free web service spins down after inactivity, so the first request after idle may take **~50s** to wake up (pre-warm by opening `/api/health` before a demo).
-- **JWT storage tradeoff:** The 2-hour JWT is stored in `sessionStorage` so it clears when the tab closes and avoids cross-site CSRF without extra cookie-domain complexity across hosts. This relies on the strict CSP and zero third-party scripts to prevent XSS; a future hardening step would move the session to an `HttpOnly; Secure; SameSite=Strict` cookie paired with a CSRF token so JavaScript cannot read the token at all.
-- **Per-email login lockout tradeoff:** The 5-failure / 15-minute per-email lockout stops distributed password guessing across rotating IPs, but allows an attacker who knows a user's email to temporarily lock that account for 15 minutes. This was chosen deliberately as the safer default against credential stuffing.
-- **In-memory rate limiting:** `express-rate-limit` counters live in process memory (sufficient for a single Render instance, but reset on restarts and would need a shared Redis store before scaling horizontally).
-
-## Key design decisions
-- **One group per student** keeps "who confirms for whom" unambiguous. The database enforces it.
-- **A confirmation is per group and final**, because a group hands in once. Any member can confirm, and the professor sees who did.
-- **The audience view is the single source of truth.** Targeting rules live in one place in SQL instead of being repeated across queries.
-- **No chart library:** the bar charts and ring are small Tailwind/SVG components, which keeps the bundle small (about 52 KB gzipped JS) and needs no third-party scripts.
-- **Zero-install local dev:** PGlite runs real Postgres in WASM, so the app and its tests run with just Node installed.
+- **Free-tier cold start:** Render's free web service sleeps after inactivity (~50s wake time on first request; pre-warm `/api/health` before a demo).
+- **JWT storage tradeoff:** Stored in `sessionStorage` (clears on tab close, avoids cross-origin cookie/CSRF complexity) paired with strict CSP and zero third-party scripts; an `HttpOnly; Secure; SameSite=Strict` cookie + CSRF token would further isolate tokens from JS.
+- **Per-email login lockout tradeoff:** 5-failure / 15-min lockout stops distributed credential stuffing across rotating IPs, at the tradeoff that knowing an email can trigger a 15-minute cooldown.
+- **In-memory rate limiting:** Process-memory counters work for a single Render instance; scaling horizontally would use a shared Redis store.
 
 ## Deployment
 
-**1. Database on Neon**
-1. Create a free PostgreSQL project on [Neon](https://neon.tech) and copy the pooled connection string (`DATABASE_URL`).
+**1. Database on [Neon](https://neon.tech)**
+1. Create a free PostgreSQL project on Neon and copy the pooled connection string (`DATABASE_URL`).
 
 **2. Backend on [Render](https://render.com)** (`render.yaml` blueprint is included)
-1. In Render, choose **New → Blueprint** and select this repo. This creates the `handin-api` web service with `healthCheckPath: /api/health` and all env vars marked `sync: false`.
-2. Fill in `DATABASE_URL` (Neon connection string), `DB_SSL=true`, `JWT_SECRET` (generate via `openssl rand -hex 48`), `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `CORS_ORIGIN` (your Vercel URL).
+1. In Render, choose **New → Blueprint** and select this repo (`handin-api`, `healthCheckPath: /api/health`, all env vars `sync: false`).
+2. Fill in `DATABASE_URL`, `DB_SSL=true`, `JWT_SECRET` (`openssl rand -hex 48`), `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `CORS_ORIGIN`.
 3. Verify `https://<RENDER_API_HOST>/api/health` → `{"ok":true}`.
 
 **3. Frontend on [Vercel](https://vercel.com)**
-1. Replace `<RENDER_API_HOST>` in `frontend/vercel.json` with your Render hostname (e.g. `handin-api.onrender.com`) and push. The `/api/(.*)` rewrite proxies API calls same-origin under the strict CSP (`connect-src 'self'`), so no `VITE_API_URL` is required.
-2. In Vercel, **Add New Project** → import this repo → set **Root Directory** to `frontend` (Vite is auto-detected: build `npm run build`, output `dist`) and deploy.
-3. Set `CORS_ORIGIN` on Render to your exact Vercel URL (`https://<your-app>.vercel.app`).
-
-> The free Render backend sleeps after inactivity and may take **~50s** to wake on the first request.
+1. Set your Render host in `frontend/vercel.json` (`/api/(.*)` rewrite keeps API traffic same-origin under `connect-src 'self'`).
+2. Import this repo with **Root Directory** `frontend` (Vite auto-detected) and deploy.
+3. Set `CORS_ORIGIN` on Render to your exact Vercel URL.
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting and [LICENSE](LICENSE) (MIT).
