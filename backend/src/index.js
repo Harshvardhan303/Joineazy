@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { migrate } from './db.js';
 import { seedAdmin } from './seed.js';
 import auth from './routes/auth.js';
+import courses from './routes/courses.js';
 import groups from './routes/groups.js';
 import assignments from './routes/assignments.js';
 import admin from './routes/admin.js';
@@ -26,6 +27,7 @@ app.use('/api', rateLimit({ windowMs: 15 * 60e3, limit: 300, standardHeaders: tr
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', auth);
+app.use('/api/courses', courses);
 app.use('/api/groups', groups);
 app.use('/api/assignments', assignments);
 app.use('/api/admin', admin);

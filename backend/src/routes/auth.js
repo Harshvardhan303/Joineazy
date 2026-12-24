@@ -28,6 +28,8 @@ const COMMON_PASSWORDS = new Set(
 const DUMMY = bcrypt.hashSync('timing-equalizer', 12);
 const email = z.string().trim().toLowerCase().email('Enter a valid email').max(120);
 
+const redirectFor = (u) => (u.role === 'admin' ? '/professor' : '/student');
+
 r.post('/register', authLimit, async (req, res) => {
   const d = parse(
     z.object({
@@ -48,7 +50,7 @@ r.post('/register', authLimit, async (req, res) => {
       `insert into users (name,email,student_id,password_hash) values ($1,$2,$3,$4) returning id,name,email,role,student_id`,
       [d.name, d.email, d.studentId ? d.studentId.toUpperCase() : null, hash]
     );
-    res.status(201).json({ token: sign(rows[0]), user: rows[0] });
+    res.status(201).json({ token: sign(rows[0]), user: rows[0], redirectTo: redirectFor(rows[0]) });
   } catch (e) {
     if (e.code === '23505') throw new HttpError(409, 'That email or student ID is already registered');
     throw e;
@@ -62,13 +64,13 @@ r.post('/login', authLimit, loginEmailLimit, async (req, res) => {
   const ok = await bcrypt.compare(d.password, rows[0]?.password_hash || DUMMY);
   if (!rows[0] || !ok) throw new HttpError(401, 'Email or password is incorrect');
   const { password_hash, ...user } = rows[0];
-  res.json({ token: sign(user), user });
+  res.json({ token: sign(user), user, redirectTo: redirectFor(user) });
 });
 
 r.get('/me', requireAuth, async (req, res) => {
   const { rows } = await q('select id,name,email,role,student_id from users where id=$1', [req.user.id]);
   if (!rows[0]) throw new HttpError(401, 'Account no longer exists');
-  res.json({ user: rows[0] });
+  res.json({ user: rows[0], redirectTo: redirectFor(rows[0]) });
 });
 
 export default r;
