@@ -151,6 +151,25 @@ r.post('/:id/enroll', requireRole('admin'), async (req, res) => {
   res.status(201).json({ student: u.rows[0] });
 });
 
+// Professor unenrolls a student from a course and updates any course group membership cleanly.
+r.delete('/:id/enroll/:studentId', requireRole('admin'), async (req, res) => {
+  const cid = parse(uuid, req.params.id);
+  const sid = parse(uuid, req.params.studentId);
+  const del = await q('delete from course_enrollments where course_id=$1 and student_id=$2', [cid, sid]);
+  if (!del.rowCount) throw new HttpError(404, 'Enrollment not found');
+  const gm = await q('delete from group_members where course_id=$1 and user_id=$2 returning group_id', [cid, sid]);
+  if (gm.rows[0]) {
+    const gid = gm.rows[0].group_id;
+    // If the unenrolled student was group leader, promote another remaining member (if any).
+    await q(`update groups set leader_id = (select user_id from group_members where group_id=$1 limit 1)
+              where id=$1 and leader_id=$2`, [gid, sid]);
+    // Tidy up an empty group that has no confirmed submissions.
+    await q(`delete from groups g where g.id=$1 and not exists (select 1 from group_members where group_id=$1)
+               and not exists (select 1 from submissions where group_id=$1)`, [gid]);
+  }
+  res.status(204).end();
+});
+
 // Detailed course view (assignments, group, members/students) scoped to the caller's role.
 r.get('/:id', async (req, res) => {
   const cid = parse(uuid, req.params.id);

@@ -174,6 +174,11 @@ try {
   const race = await Promise.all([call('POST', '/groups', { courseId: c1, name: 'R1' }, D.d.token), call('POST', '/groups', { courseId: c1, name: 'R2' }, D.d.token)]);
   ok(race.map((x) => x.s).sort().join() === '201,409', 'concurrent group create -> 201 + 409', race.map((x) => x.s).join());
 
+  // Unenrolling a student revokes course access and cleans up their empty unconfirmed course group.
+  ok((await call('DELETE', `/courses/${c1}/enroll/${D.d.user.id}`, null, tp)).s === 204, 'admin unenrolls student from course');
+  ok((await call('GET', `/courses/${c1}`, null, D.d.token)).s === 403, 'unenrolled student loses course access');
+  ok((await call('DELETE', `/courses/${c1}/enroll/${D.d.user.id}`, null, tp)).s === 404, 'unenrolling again -> 404');
+
   // Member management.
   ok((await call('DELETE', `/groups/${g1}/members/${A.d.user.id}`, null, tb)).s === 403, 'non-leader cannot remove others');
   ok((await call('DELETE', `/groups/${g1}/members/${A.d.user.id}`, null, ta)).s === 409, 'leader cannot leave while others remain');

@@ -96,7 +96,7 @@ The schema migrates automatically on API start (idempotent upgrades supported). 
 ```bash
 cd backend && npm test
 ```
-Runs **82 end-to-end checks** against in-memory Postgres locally (or real PostgreSQL 16 via `TEST_DATABASE_URL` in CI). Covers auth & role redirects, live DB role verification (deleted users, demoted admins), common-password rejection, per-email login lockouts, 2-hop proxy IP rate-limit isolation, courses & enrollments, course-scoped groups, individual vs. leader-only group two-step confirmations, status filtering (`all`/`submitted`/`pending`/`overdue`), analytics, race conditions, and deletion behavior.
+Runs **85 end-to-end checks** against in-memory Postgres locally (or real PostgreSQL 16 via `TEST_DATABASE_URL` in CI). Covers auth & role redirects, live DB role verification (deleted users, demoted admins), common-password rejection, per-email login lockouts, 2-hop proxy IP rate-limit isolation, courses & enrollments (including unenroll + group cleanup), course-scoped groups, individual vs. leader-only group two-step confirmations, status filtering (`all`/`submitted`/`pending`/`overdue`), analytics, race conditions, and deletion behavior.
 
 ## Architecture
 
@@ -221,7 +221,7 @@ All responses are JSON. Errors look like `{ "error": "message" }`. Authenticated
 | GET | `/api/courses/catalog` | student | Available courses with enrollment status |
 | POST / PUT / DELETE | `/api/courses[/:id]` | admin | Manage courses |
 | POST | `/api/courses/join` | student | Enroll via `{joinCode}` |
-| POST | `/api/courses/:id/enroll` | admin | Enroll a student by email or student ID |
+| POST / DELETE | `/api/courses/:id/enroll[/:studentId]` | admin | Enroll or unenroll a student (updating course group membership) |
 | GET | `/api/courses/:id` | any | Course details, group/members, and course assignments |
 | GET | `/api/groups/mine?courseId=` | student | My group(s) and members (names and IDs only) |
 | POST | `/api/groups` | student | Create course group `{courseId, name}` (creator becomes leader) |

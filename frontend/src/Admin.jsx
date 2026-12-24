@@ -23,6 +23,7 @@ function StatusBadge({ status }) {
 function ProfessorCourse({ courseId, navigate }) {
   const { data, err, reload } = useLoad(() => api(`/courses/${courseId}`), [courseId]);
   const [subTab, setSubTab] = useState('Assignments');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [f, setF] = useState(blankAssign), [editing, setEditing] = useState(null), [formErr, setFormErr] = useState(''), [busy, setBusy] = useState(false);
   const [selAid, setSelAid] = useState(''), [statusFilter, setStatusFilter] = useState('all'), [track, setTrack] = useState(null), [trackErr, setTrackErr] = useState('');
   const [enrollId, setEnrollId] = useState(''), [enrollErr, setEnrollErr] = useState('');
@@ -105,6 +106,18 @@ function ProfessorCourse({ courseId, navigate }) {
       showToast(`Enrolled ${d.student.name}`);
     } catch (x) { setEnrollErr(x.message); } finally { setBusy(false); }
   };
+
+  const unenrollStudent = async (s) => {
+    if (!confirm(`Remove ${s.name} from ${course.code}?`)) return;
+    setEnrollErr(''); setBusy(true);
+    try {
+      await api(`/courses/${course.id}/enroll/${s.id}`, { method: 'DELETE' });
+      await reload();
+      showToast(`Removed ${s.name} from ${course.code}`);
+    } catch (x) { setEnrollErr(x.message); } finally { setBusy(false); }
+  };
+
+  const visibleAssignments = assignments.filter((a) => typeFilter === 'all' || a.submission_type === typeFilter);
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -201,8 +214,19 @@ function ProfessorCourse({ courseId, navigate }) {
             </form>
           </Panel>
 
-          {!assignments.length && <Panel><p className="text-sm text-moss">No assignments posted in {course.code} yet.</p></Panel>}
-          {assignments.map((a) => (
+          {assignments.length > 0 && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter course assignments by type">
+              {[['all', `All (${assignments.length})`], ['group', `Group (${assignments.filter((a) => a.submission_type === 'group').length})`], ['individual', `Individual (${assignments.filter((a) => a.submission_type === 'individual').length})`]].map(([k, label]) => (
+                <button key={k} type="button" onClick={() => setTypeFilter(k)}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${typeFilter === k ? 'bg-spruce text-celadon' : 'border border-spruce/25 bg-paper hover:bg-spruce/10'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!visibleAssignments.length && <Panel><p className="text-sm text-moss">{assignments.length ? 'No assignments match this filter.' : `No assignments posted in ${course.code} yet.`}</p></Panel>}
+          {visibleAssignments.map((a) => (
             <Panel key={a.id}>
               <div className="flex flex-wrap justify-between gap-3 items-start">
                 <div className="space-y-2 flex-1 min-w-[240px]">
@@ -330,15 +354,20 @@ function ProfessorCourse({ courseId, navigate }) {
 
           <Panel className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-moss"><th className="py-2 pr-3">Student</th><th className="pr-3">ID</th><th>Group in {course.code}</th></tr></thead>
+              <thead><tr className="text-left text-moss"><th className="py-2 pr-3">Student</th><th className="pr-3">ID</th><th className="pr-3">Group in {course.code}</th><th className="text-right">Action</th></tr></thead>
               <tbody>
                 {students.map((s) => (
                   <tr key={s.id} className="border-t border-spruce/10">
                     <td className="py-2.5 pr-3"><div className="font-semibold">{s.name}</div><div className="text-xs text-moss">{s.email}</div></td>
                     <td className="py-2.5 pr-3">{s.student_id || '—'}</td>
-                    <td className="py-2.5">
+                    <td className="py-2.5 pr-3">
                       {s.group_name ? <span className="font-semibold">{s.group_name}{s.is_leader && <span className="ml-2 rounded bg-spruce/10 px-1.5 py-0.5 text-[10px] font-bold uppercase">Leader</span>}</span>
                         : <Badge tone="citron">Ungrouped</Badge>}
+                    </td>
+                    <td className="py-2.5 text-right">
+                      <button type="button" disabled={busy} onClick={() => unenrollStudent(s)} className="text-xs font-semibold underline underline-offset-2 text-rose disabled:opacity-50">
+                        Remove
+                      </button>
                     </td>
                   </tr>
                 ))}
