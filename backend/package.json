@@ -24,6 +24,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
-    "@electric-sql/pglite-socket": "^0.3.4"
+    "@electric-sql/pglite-socket": "^0.3.5"
   }
 }
